@@ -210,7 +210,7 @@
 <body class="antialiased selection:bg-pink-500 selection:text-white">
 
   <!-- =====================================================================
-       CLEAN MODERN HEADER (ONLY ONE GLOWING GREEN "AKTIV" PILL ON RIGHT)
+       CLEAN MODERN HEADER (GLOWING GREEN "AKTIV" PILL ON RIGHT)
        ===================================================================== -->
   <header class="no-print bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-sm">
     <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
@@ -232,7 +232,7 @@
         </div>
       </div>
 
-      <!-- Right Status: ONLY ONE Glowing Green AKTIV Pill -->
+      <!-- Right Status: Glowing Green AKTIV Pill -->
       <div class="aktiv-pill inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-300 text-xs font-extrabold tracking-wider shrink-0">
         <span class="relative flex h-2.5 w-2.5">
           <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
@@ -248,7 +248,7 @@
        ===================================================================== -->
   <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-5">
 
-    <!-- SEARCH CARD (EMPTY BY DEFAULT, NO PILIHAN CEPAT) -->
+    <!-- SEARCH CARD -->
     <section class="no-print bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6">
       <div class="flex items-start gap-3.5 mb-5">
         <div class="w-11 h-11 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 shrink-0">
@@ -260,7 +260,7 @@
         <div>
           <h2 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">Pencarian Data Planogram</h2>
           <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Masukkan Kode Toko untuk mengambil dan memuat data rak serta stok OH realtime dari sistem Alfastore
+            Masukkan Kode Toko untuk mengambil data rak serta stok OH realtime hari ini (WIB)
           </p>
         </div>
       </div>
@@ -300,7 +300,7 @@
     <!-- LOADING STATE -->
     <section id="loadingSection" class="no-print hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-10 text-center space-y-3">
       <div class="w-11 h-11 mx-auto border-4 border-pink-200 border-t-pink-600 rounded-full animate-spin"></div>
-      <p class="text-sm font-bold text-slate-800">Mengambil data Planogram dari server Alfastore...</p>
+      <p class="text-sm font-bold text-slate-800">Mengambil data Planogram dari server...</p>
       <p id="loadingHint" class="text-xs text-slate-500">Memproses struktur rak dan pengelompokan shelve</p>
     </section>
 
@@ -325,7 +325,7 @@
     </section>
 
     <!-- =====================================================================
-         DATA WORKSPACE (SHOWN AFTER REAL API DATA LOADS)
+         DATA WORKSPACE
          ===================================================================== -->
     <section id="workspaceSection" class="hidden space-y-4">
 
@@ -383,7 +383,7 @@
         </div>
       </div>
 
-      <!-- SEARCHABLE RACK PICKER CARD (NO SEPARATE FILTER INPUTS OUTSIDE) -->
+      <!-- SEARCHABLE RACK PICKER CARD -->
       <div id="rackPickerCard" class="no-print bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Pilih Rak Planogram</span>
@@ -488,6 +488,16 @@
               <span>Refresh OH</span>
             </button>
 
+            <!-- Stop OH -->
+            <button
+              id="cancelOhBtn"
+              type="button"
+              onclick="handleCancelOh()"
+              class="hidden px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition cursor-pointer"
+            >
+              Stop OH
+            </button>
+
             <!-- Download PDF (Crimson/Rose - A4 Landscape) -->
             <button
               type="button"
@@ -526,7 +536,7 @@
         </div>
       </div>
 
-      <!-- 17-COLUMN PLANOGRAM + OH TABLE (EXACT OFFICIAL ORDER, NO RH) -->
+      <!-- 17-COLUMN PLANOGRAM + OH TABLE -->
       <div class="plano-table-wrap shadow-sm">
         <table class="plano-table">
           <thead>
@@ -555,7 +565,7 @@
       </div>
 
       <p class="no-print text-center text-[11px] text-slate-500">
-        Tips: Klik sel pada kolom <strong>OH</strong> untuk menyegarkan stok per PLU secara langsung.
+        Stock OH diambil secara realtime berdasarkan tanggal hari ini (WIB). Klik sel pada kolom <strong>OH</strong> untuk menyegarkan stok per PLU secara langsung.
       </p>
     </section>
 
@@ -578,19 +588,18 @@
       storeInfo: "-",
       classToko: "-",
       cetakDate: "-",
-      racks: [], // [{ id, name, items: [{ slv, lubang, oos, posisi, no, plu, barcode, description, kk, ab, db, kapasitas, minDisp, asq, tagProd, classProd, rackName }] }]
+      racks: [],
       selectedRackIndex: 0,
       viewMode: "rack", // "rack" | "master"
       dropdownOpen: false,
-      ohCache: new Map(), // key: "storeId|plu" -> number | null
+      ohCache: new Map(), // key: "storeId|todayDmy|plu" -> number | null
       ohLoading: new Set(),
-      ohActiveStrategy: null, // { id, p1, p2, label }
       ohAbortController: null,
       fetchRunId: 0,
     };
 
     // =========================================================================
-    // BULLETPROOF NULL-SAFE DOM HELPERS
+    // NULL-SAFE DOM HELPERS
     // =========================================================================
     const $ = (id) => document.getElementById(id);
 
@@ -636,7 +645,7 @@
     }
 
     // =========================================================================
-    // WIB (Asia/Jakarta, UTC+7) DATE HELPERS & SMART REALTIME STRATEGIES
+    // WIB (Asia/Jakarta, UTC+7) DATE HELPERS (ALWAYS PRIORITIZE TODAY)
     // =========================================================================
     function formatWibDateOffset(daysOffset = 0) {
       const now = new Date();
@@ -660,20 +669,40 @@
       }
     }
 
+    function getOhCacheKey(plu) {
+      return `${state.storeId}|${formatWibDateOffset(0)}|${plu}`;
+    }
+
     function getOhStrategies() {
       const today = formatWibDateOffset(0);
       const yesterday = formatWibDateOffset(-1);
       const hMinus2 = formatWibDateOffset(-2);
       return [
-        { id: "today", p1: today, p2: today, label: `OH Realtime: ${today}` },
-        { id: "yest_today", p1: yesterday, p2: today, label: `OH: ${yesterday} s/d ${today}` },
-        { id: "yesterday", p1: yesterday, p2: yesterday, label: `OH Terakhir: ${yesterday}` },
-        { id: "h2_today", p1: hMinus2, p2: today, label: `OH: ${hMinus2} s/d ${today}` },
+        { id: "today", p1: today, p2: today },
+        { id: "yest_today", p1: yesterday, p2: today },
+        { id: "h2_today", p1: hMinus2, p2: today },
       ];
     }
 
     // =========================================================================
-    // FETCH PLANOGRAM DATA FROM CLOUDFLARE WORKER
+    // HTML PARSING HELPER (WRAPS ORPHAN <tr> WITHOUT <table>)
+    // =========================================================================
+    function parseHtmlSafe(rawText) {
+      const trimmed = String(rawText || "").trim();
+      const parser = new DOMParser();
+      const hasTable = /<table[\s>]/i.test(trimmed);
+      const hasTr = /<tr[\s>]/i.test(trimmed);
+
+      if (!hasTable && hasTr) {
+        const bodyMatch = trimmed.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+        const bodyContent = bodyMatch ? bodyMatch[1] : trimmed;
+        return parser.parseFromString(`<table><tbody>${bodyContent}</tbody></table>`, "text/html");
+      }
+      return parser.parseFromString(trimmed, "text/html");
+    }
+
+    // =========================================================================
+    // FETCH PLANOGRAM DATA (ANTI-CACHE + CLEAR OH CACHE)
     // =========================================================================
     async function handleProcessData() {
       const inputEl = $("storeIdInput");
@@ -687,7 +716,7 @@
       cancelActiveOhFetch();
       closeRackDropdown();
       state.storeId = storeId;
-      state.ohActiveStrategy = null;
+      state.ohCache.clear();
       state.fetchRunId++;
 
       // Loading UI
@@ -700,14 +729,14 @@
       toggleClass("errorSection", "hidden", true);
       toggleClass("workspaceSection", "hidden", true);
 
-      const endpoint = `${WORKER_URL}/?type=planogram&storeId=${encodeURIComponent(storeId)}`;
+      const endpoint = `${WORKER_URL}/?type=planogram&storeId=${encodeURIComponent(storeId)}&_t=${Date.now()}`;
 
       try {
-        const res = await fetch(endpoint, { method: "GET" });
+        const res = await fetch(endpoint, { method: "GET", cache: "no-store" });
         const rawText = await res.text();
 
         if (!res.ok) {
-          throw new Error(`Server Alfastore merespons dengan status ${res.status}.`);
+          throw new Error(`Server merespons dengan status ${res.status}.`);
         }
         if (!rawText || !rawText.trim()) {
           throw new Error("Server mengembalikan data kosong untuk kode toko tersebut.");
@@ -758,7 +787,7 @@
     }
 
     // =========================================================================
-    // ROBUST ALFASTORE PLANOGRAM PARSER (16 ORIGINAL COLUMNS + MULTI-RACK)
+    // ROBUST PLANOGRAM PARSER (16 ORIGINAL COLUMNS + MULTI-RACK + ORPHAN <tr>)
     // =========================================================================
     const IGNORE_LINE_RE = /^(halaman\s*:|page\s*\d|cetak\s*:|total\b|grand\s*total|jumlah\b|pt\.?\s*sumber\s*alfaria|dicetak\s*oleh|laporan\s*planogram|planogram\s*toko)/i;
     const EXPLICIT_RACK_RE = /(?:nomor\s*rak|kode\s*rak|no\.?\s*rak|nama\s*rak|rak|modul|gondola)\s*[:\-]\s*(.+)/i;
@@ -830,7 +859,6 @@
       const joined = nonEmptyCells.join(" ").trim();
       if (joined.length < 3 || joined.length > 120 || IGNORE_LINE_RE.test(joined)) return null;
 
-      // Pattern 1: "Nomor Rak : AT1" + "REG BEVERAGES 1" in separate cells
       for (let i = 0; i < nonEmptyCells.length; i++) {
         const cell = nonEmptyCells[i];
         const m = cell.match(/^(?:nomor\s*rak|kode\s*rak|no\.?\s*rak|rak)\s*[:\-]\s*(.*)$/i);
@@ -850,7 +878,6 @@
         }
       }
 
-      // Pattern 2: Explicit label in joined text
       const mExplicit = joined.match(EXPLICIT_RACK_RE);
       if (mExplicit) {
         const cand = normalizeRackName(mExplicit[1]);
@@ -859,7 +886,6 @@
         }
       }
 
-      // Pattern 3: Retail rack code pattern e.g. "AT1 - REG BEVERAGES 1"
       if (RETAIL_RACK_CODE_RE.test(joined)) {
         return normalizeRackName(joined);
       }
@@ -997,10 +1023,8 @@
     }
 
     function parsePlanogramHTML(htmlStr, fallbackStoreId) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(htmlStr, "text/html");
+      const doc = parseHtmlSafe(htmlStr);
 
-      // 1. Extract Store Metadata (Toko, Class Toko, Cetak)
       let storeInfo = fallbackStoreId;
       let classToko = "-";
       let cetakDate = "-";
@@ -1041,7 +1065,6 @@
         }
       }
 
-      // 2. Traverse rows sequentially to extract racks & all 16 original columns
       const rackMap = new Map();
       let currentRackName = "";
       let currentSlv = 1;
@@ -1075,7 +1098,6 @@
         const joined = nonEmpty.join(" ").trim();
         if (IGNORE_LINE_RE.test(joined)) continue;
 
-        // Check if row is a Rack Header (e.g., "Nomor Rak : AT1" | "REG BEVERAGES 1")
         if (nonEmpty.length <= 5) {
           const rackDet = extractRackFromCells(nonEmpty);
           if (rackDet) {
@@ -1084,7 +1106,6 @@
           }
         }
 
-        // Check if row is the Table Header Row
         const lowerExp = expanded.map((t) => t.toLowerCase());
         const hasPluHeader = lowerExp.some((t) => t === "plu" || /\bplu\b/.test(t));
         const hasDescHeader = lowerExp.some((t) => /(description|descp|barcode|shelve|slv)/.test(t));
@@ -1119,7 +1140,6 @@
           continue;
         }
 
-        // Extract product row using Grid-Column Mapping first, then Anchor-Based Fallback
         let extracted = null;
 
         if (colMap && colMap.plu !== -1) {
@@ -1132,7 +1152,7 @@
           const getCol = (idx) => (idx >= 0 && idx < rowVals.length ? (rowVals[idx] || "").trim() : "");
           const rawPlu = getCol(colMap.plu).replace(/[^\d]/g, "");
 
-          if (rawPlu && rawPlu.length >= 4 && rawPlu.length <= 7) {
+          if (rawPlu && rawPlu.length >= 3 && rawPlu.length <= 8) {
             const parsedSlv = normalizeShelveNum(getCol(colMap.slv));
             if (parsedSlv !== null) currentSlv = parsedSlv;
 
@@ -1160,10 +1180,9 @@
           }
         }
 
-        // Anchor-Based Fallback (locate 4-7 digit PLU + 8-14 digit Barcode + Description)
         if (!extracted && nonEmpty.length >= 5) {
           const anchorIdx = nonEmpty.findIndex((val, i) => {
-            if (!/^\d{4,7}$/.test(val)) return false;
+            if (!/^\d{3,8}$/.test(val)) return false;
             const next = nonEmpty[i + 1] || "";
             return /^\d{8,14}$/.test(next);
           });
@@ -1175,7 +1194,6 @@
             const description = nonEmpty[anchorIdx + 2] || "-";
             const after = nonEmpty.slice(anchorIdx + 3);
 
-            // Parse preceding cells right-to-left: [SLV?, LUBANG?, OOS?, POSISI?, NO]
             let no = 0;
             let posisi = "-";
             let oos = ".";
@@ -1267,7 +1285,7 @@
           continue;
         }
 
-        const pluIdx = cols.findIndex((c, i) => /^\d{4,7}$/.test(c) && /^\d{8,14}$/.test(cols[i + 1] || ""));
+        const pluIdx = cols.findIndex((c, i) => /^\d{3,8}$/.test(c) && /^\d{8,14}$/.test(cols[i + 1] || ""));
         if (pluIdx === -1) continue;
 
         const rName = currentRack || "RAK UTAMA";
@@ -1434,10 +1452,10 @@
     }
 
     // =========================================================================
-    // 17-COLUMN TABLE RENDERER (STRICT SHELVE GROUPING + HIGHLIGHTED OH CELL)
+    // 17-COLUMN TABLE RENDERER
     // =========================================================================
     function getOhCellState(plu) {
-      const key = `${state.storeId}|${plu}`;
+      const key = getOhCacheKey(plu);
       if (state.ohLoading.has(key)) {
         return {
           cls: "oh-empty",
@@ -1481,7 +1499,6 @@
       sortedSlvs.forEach((slvNum) => {
         const slvItems = groups.get(slvNum);
 
-        // Full-width Shelve Group Banner (colspan="17")
         html += `
           <tr class="slv-group-banner">
             <td colspan="17">
@@ -1561,9 +1578,10 @@
     }
 
     // =========================================================================
-    // SMART REALTIME OH ENGINE (WIB AUTO-DETECT + BATCH OF 5 + ABORTCONTROLLER)
+    // REALTIME OH ENGINE (ALWAYS TODAY WIB FIRST + ANTI-CACHE + ORPHAN <tr>)
     // =========================================================================
     function cancelActiveOhFetch() {
+      state.fetchRunId++;
       if (state.ohAbortController) {
         try {
           state.ohAbortController.abort();
@@ -1571,6 +1589,15 @@
         state.ohAbortController = null;
       }
       state.ohLoading.clear();
+      setDisabled("fetchOhBtn", false);
+      toggleClass("cancelOhBtn", "hidden", true);
+      toggleClass("ohProgressWrap", "hidden", true);
+      toggleClass("ohProgressCountPill", "hidden", true);
+    }
+
+    function handleCancelOh() {
+      cancelActiveOhFetch();
+      showToast("Penarikan stok OH dihentikan.");
     }
 
     function extractStrictNumber(val) {
@@ -1646,8 +1673,7 @@
 
       if (/<(?:html|body|table|tr|div|span|td)/i.test(trimmed)) {
         try {
-          const parser = new DOMParser();
-          const doc = parser.parseFromString(trimmed, "text/html");
+          const doc = parseHtmlSafe(trimmed);
           const fullText = (doc.body ? doc.body.innerText || doc.body.textContent : "") || "";
 
           const directRe = /(?:saldo\s*akhir|stok\s*akhir|stock\s*akhir|qty\s*akhir|posisi\s*akhir|on\s*hand|\boh\b)\s*[:=]\s*(-?\d[\d.,]*)/i;
@@ -1659,7 +1685,6 @@
 
           const tables = Array.from(doc.querySelectorAll("table"));
           let lastMappedValue = null;
-          let lastFallbackValue = null;
 
           for (const table of tables) {
             const rows = Array.from(table.querySelectorAll("tr"));
@@ -1694,17 +1719,10 @@
                 }
                 if (cand !== null) lastMappedValue = cand;
               }
-
-              const numericCells = nonEmpty.map((c) => extractStrictNumber(c)).filter((n) => n !== null);
-              const hasDate = /\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b|\b\d{1,2}[-\s](?:jan|feb|mar|apr|mei|may|jun|jul|agu|aug|sep|okt|oct|nov|des|dec)/i.test(joined);
-              if ((hasDate && numericCells.length >= 1) || numericCells.length >= 3) {
-                lastFallbackValue = numericCells[numericCells.length - 1];
-              }
             }
           }
 
           if (lastMappedValue !== null) return lastMappedValue;
-          if (lastFallbackValue !== null) return lastFallbackValue;
         } catch (_) {}
       }
 
@@ -1715,19 +1733,12 @@
         if (num !== null) return num;
       }
 
-      const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      for (let i = lines.length - 1; i >= 0; i--) {
-        if (/^(halaman|page|cetak|dicetak|pt\.?\s*sumber)/i.test(lines[i])) continue;
-        const nums = lines[i].split(/\s+/).map((t) => extractStrictNumber(t)).filter((n) => n !== null);
-        if (nums.length >= 3) return nums[nums.length - 1];
-      }
-
       return null;
     }
 
     async function fetchOhWithStrategy(storeId, plu, strategy, signal) {
-      const url = `${WORKER_URL}/?type=oh&storeId=${encodeURIComponent(storeId)}&periode1=${encodeURIComponent(strategy.p1)}&periode2=${encodeURIComponent(strategy.p2)}&plu=${encodeURIComponent(plu)}`;
-      const res = await fetch(url, { method: "GET", signal });
+      const url = `${WORKER_URL}/?type=oh&storeId=${encodeURIComponent(storeId)}&periode1=${encodeURIComponent(strategy.p1)}&periode2=${encodeURIComponent(strategy.p2)}&plu=${encodeURIComponent(plu)}&_t=${Date.now()}`;
+      const res = await fetch(url, { method: "GET", cache: "no-store", signal });
       if (!res.ok) return null;
       const rawText = await res.text();
       return parseOHFromResponse(rawText);
@@ -1735,28 +1746,20 @@
 
     async function fetchOhSmart(storeId, plu, signal) {
       const strategies = getOhStrategies();
-
-      if (state.ohActiveStrategy) {
-        const val = await fetchOhWithStrategy(storeId, plu, state.ohActiveStrategy, signal);
-        if (val !== null) return val;
-      }
-
       for (const strat of strategies) {
-        if (state.ohActiveStrategy && strat.id === state.ohActiveStrategy.id) continue;
-        const val = await fetchOhWithStrategy(storeId, plu, strat, signal);
-        if (val !== null) {
-          state.ohActiveStrategy = strat;
-          setText("ohDateBadge", strat.label);
-          return val;
+        try {
+          const val = await fetchOhWithStrategy(storeId, plu, strat, signal);
+          if (val !== null) return val;
+        } catch (err) {
+          if (err && err.name === "AbortError") throw err;
         }
       }
-
       return null;
     }
 
     async function refreshSingleOh(plu) {
       if (!state.storeId) return;
-      const key = `${state.storeId}|${plu}`;
+      const key = getOhCacheKey(plu);
       state.ohLoading.add(key);
       updateOhCellsInDom(plu);
 
@@ -1774,10 +1777,15 @@
     async function fetchOhForActiveView(forceRefresh = false) {
       if (!state.storeId) return;
 
+      cancelActiveOhFetch();
+      if (forceRefresh) {
+        state.ohCache.clear();
+      }
+
       const items = getActiveItems();
       const uniquePlus = Array.from(new Set(items.map((it) => it.plu)));
       const toFetch = uniquePlus.filter((plu) => {
-        const key = `${state.storeId}|${plu}`;
+        const key = getOhCacheKey(plu);
         return forceRefresh || !state.ohCache.has(key);
       });
 
@@ -1786,63 +1794,34 @@
         return;
       }
 
-      cancelActiveOhFetch();
       const controller = new AbortController();
       state.ohAbortController = controller;
       const runId = ++state.fetchRunId;
 
-      if (forceRefresh) state.ohActiveStrategy = null;
-
       setDisabled("fetchOhBtn", true);
+      toggleClass("cancelOhBtn", "hidden", false);
       toggleClass("ohProgressWrap", "hidden", false);
       toggleClass("ohProgressCountPill", "hidden", false);
+      setText("ohDateBadge", `OH Realtime: ${formatWibDateOffset(0)}`);
       setText("ohProgressLabel", `Menarik stok OH realtime (${toFetch.length} PLU)...`);
       setText("ohProgressCount", `OH: 0 / ${toFetch.length}`);
       setText("ohProgressCountPill", `OH: 0 / ${toFetch.length}`);
       setStyle("ohProgressBar", "width", "0%");
 
       let completed = 0;
-      let startIndex = 0;
 
-      // Probe first PLU alone to lock working date range strategy
-      if (!state.ohActiveStrategy && toFetch.length > 0) {
-        const firstPlu = toFetch[0];
-        const firstKey = `${state.storeId}|${firstPlu}`;
-        state.ohLoading.add(firstKey);
-        updateOhCellsInDom(firstPlu);
-
-        try {
-          const val = await fetchOhSmart(state.storeId, firstPlu, controller.signal);
-          state.ohCache.set(firstKey, val);
-        } catch (err) {
-          if (err && err.name === "AbortError") return;
-          state.ohCache.set(firstKey, null);
-        } finally {
-          state.ohLoading.delete(firstKey);
-          completed++;
-          if (runId === state.fetchRunId && !controller.signal.aborted) {
-            updateOhCellsInDom(firstPlu);
-            const pct = Math.round((completed / toFetch.length) * 100);
-            setStyle("ohProgressBar", "width", `${pct}%`);
-            setText("ohProgressCount", `OH: ${completed} / ${toFetch.length}`);
-            setText("ohProgressCountPill", `OH: ${completed} / ${toFetch.length}`);
-          }
-        }
-        startIndex = 1;
-      }
-
-      for (let i = startIndex; i < toFetch.length; i += OH_BATCH_SIZE) {
+      for (let i = 0; i < toFetch.length; i += OH_BATCH_SIZE) {
         if (runId !== state.fetchRunId || controller.signal.aborted) break;
 
         const batch = toFetch.slice(i, i + OH_BATCH_SIZE);
         batch.forEach((plu) => {
-          state.ohLoading.add(`${state.storeId}|${plu}`);
+          state.ohLoading.add(getOhCacheKey(plu));
           updateOhCellsInDom(plu);
         });
 
         await Promise.all(
           batch.map(async (plu) => {
-            const key = `${state.storeId}|${plu}`;
+            const key = getOhCacheKey(plu);
             try {
               const val = await fetchOhSmart(state.storeId, plu, controller.signal);
               state.ohCache.set(key, val);
@@ -1867,12 +1846,13 @@
       if (runId === state.fetchRunId) {
         setText("ohProgressLabel", "Penarikan stok OH selesai!");
         setDisabled("fetchOhBtn", false);
+        toggleClass("cancelOhBtn", "hidden", true);
         setTimeout(() => {
           if (runId === state.fetchRunId) {
             toggleClass("ohProgressWrap", "hidden", true);
             toggleClass("ohProgressCountPill", "hidden", true);
           }
-        }, 1800);
+        }, 1600);
       }
     }
 
@@ -1889,10 +1869,14 @@
       setText("printStoreInfo", `Toko: ${state.storeInfo}`);
       setText("printRackTitle", `Rak: ${rackLabel}`);
       setText("printClassInfo", `Class Toko: ${state.classToko} | Cetak: ${state.cetakDate}`);
-      setText("printDateInfo", state.ohActiveStrategy ? state.ohActiveStrategy.label : `OH Realtime: ${formatWibDateOffset(0)}`);
+      setText("printDateInfo", `OH Realtime: ${formatWibDateOffset(0)}`);
       setText("printCountInfo", `Total: ${items.length} Produk`);
 
-      window.print();
+      try {
+        window.print();
+      } catch (_) {
+        showToast("Dialog cetak tidak tersedia di mode preview.");
+      }
     }
 
     function exportExcel() {
@@ -1907,42 +1891,46 @@
         return;
       }
 
-      const rackLabel =
-        state.viewMode === "master"
-          ? "MASTER_LENGKAP"
-          : (state.racks[state.selectedRackIndex]?.name || "RAK").replace(/[^A-Za-z0-9_-]+/g, "_");
+      try {
+        const rackLabel =
+          state.viewMode === "master"
+            ? "MASTER_LENGKAP"
+            : (state.racks[state.selectedRackIndex]?.name || "RAK").replace(/[^A-Za-z0-9_-]+/g, "_");
 
-      const rows = items.map((it) => {
-        const key = `${state.storeId}|${it.plu}`;
-        const ohVal = state.ohCache.has(key) ? state.ohCache.get(key) : "";
-        return {
-          SLV: it.slv,
-          LUBANG: it.lubang,
-          OOS: it.oos,
-          POSISI: it.posisi,
-          NO: it.no,
-          PLU: it.plu,
-          BARCODE: it.barcode,
-          OH: ohVal === null ? "" : ohVal,
-          DESCRIPTION: it.description,
-          KK: it.kk,
-          AB: it.ab,
-          DB: it.db,
-          KAPASITAS: it.kapasitas,
-          "MIN. DISP": it.minDisp,
-          ASQ: it.asq,
-          "TAG PROD.": it.tagProd,
-          "CLASS PROD.": it.classProd,
-        };
-      });
+        const rows = items.map((it) => {
+          const key = getOhCacheKey(it.plu);
+          const ohVal = state.ohCache.has(key) ? state.ohCache.get(key) : "";
+          return {
+            SLV: it.slv,
+            LUBANG: it.lubang,
+            OOS: it.oos,
+            POSISI: it.posisi,
+            NO: it.no,
+            PLU: it.plu,
+            BARCODE: it.barcode,
+            OH: ohVal === null ? "" : ohVal,
+            DESCRIPTION: it.description,
+            KK: it.kk,
+            AB: it.ab,
+            DB: it.db,
+            KAPASITAS: it.kapasitas,
+            "MIN. DISP": it.minDisp,
+            ASQ: it.asq,
+            "TAG PROD.": it.tagProd,
+            "CLASS PROD.": it.classProd,
+          };
+        });
 
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Planogram_OH");
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Planogram_OH");
 
-      const fileName = `PLANOGRAM_OH_${state.storeId}_${rackLabel}_${formatWibDateOffset(0)}.xlsx`;
-      XLSX.writeFile(wb, fileName);
-      showToast(`File Excel berhasil diunduh: ${fileName}`);
+        const fileName = `PLANOGRAM_OH_${state.storeId}_${rackLabel}_${formatWibDateOffset(0)}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+        showToast(`File Excel berhasil diunduh: ${fileName}`);
+      } catch (_) {
+        showToast("Gagal membuat file Excel.");
+      }
     }
 
     // =========================================================================
@@ -1966,7 +1954,6 @@
         });
       }
 
-      // Close custom searchable rack dropdown on outside click or Escape
       document.addEventListener("click", (e) => {
         const container = $("rackDropdownContainer");
         if (state.dropdownOpen && container && !container.contains(e.target)) {
